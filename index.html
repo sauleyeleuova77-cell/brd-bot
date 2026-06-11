@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BRD Bot — AI-ассистент для бизнес-требований</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f5f6f8; --surface: #ffffff; --border: #e2e5ea;
+      --accent: #2563eb; --accent-hover: #1d4ed8; --accent-light: #eff6ff;
+      --text: #111827; --text-muted: #6b7280;
+      --bot-bubble: #f0f4ff; --user-bubble: #2563eb;
+      --success: #16a34a; --radius: 12px;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+
+    .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+    .header-logo { width: 36px; height: 36px; background: var(--accent); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; flex-shrink: 0; }
+    .header-info { flex: 1; }
+    .header-title { font-size: 15px; font-weight: 600; }
+    .header-sub { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+    .demo-badge { background: #fef3c7; color: #92400e; border-radius: 99px; font-size: 11px; font-weight: 600; padding: 3px 10px; }
+
+    .progress-wrap { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 20px; flex-shrink: 0; }
+    .progress-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .progress-bar-outer { height: 6px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .progress-bar-inner { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.4s ease; width: 0%; }
+    .progress-blocks { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .block-chip { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--border); color: var(--text-muted); transition: all 0.2s; }
+    .block-chip.active { background: var(--accent-light); color: var(--accent); font-weight: 600; }
+    .block-chip.done { background: #dcfce7; color: var(--success); }
+
+    .chat-area { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+    .msg { display: flex; gap: 10px; max-width: 780px; }
+    .msg.user { flex-direction: row-reverse; margin-left: auto; }
+    .msg.bot { margin-right: auto; }
+    .msg-avatar { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; margin-top: 2px; }
+    .msg.bot .msg-avatar { background: var(--accent-light); color: var(--accent); }
+    .msg.user .msg-avatar { background: var(--user-bubble); color: #fff; }
+    .msg-bubble { padding: 12px 16px; border-radius: var(--radius); font-size: 14px; line-height: 1.6; max-width: calc(100% - 42px); }
+    .msg.bot .msg-bubble { background: var(--bot-bubble); border-bottom-left-radius: 4px; }
+    .msg.user .msg-bubble { background: var(--user-bubble); color: #fff; border-bottom-right-radius: 4px; }
+    .msg-bubble p { margin-bottom: 8px; } .msg-bubble p:last-child { margin-bottom: 0; }
+    .msg-bubble ul, .msg-bubble ol { padding-left: 18px; margin-bottom: 8px; }
+    .msg-bubble li { margin-bottom: 4px; }
+    .msg-bubble strong { font-weight: 600; }
+    .msg-bubble h3 { font-size: 14px; font-weight: 700; margin: 10px 0 6px; }
+    .msg-bubble code { background: rgba(0,0,0,0.07); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+
+    .typing { display: flex; gap: 4px; padding: 12px 16px; background: var(--bot-bubble); border-radius: var(--radius); border-bottom-left-radius: 4px; }
+    .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: 0.5; animation: bounce 1.2s infinite; }
+    .typing span:nth-child(2) { animation-delay: 0.2s; } .typing span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+
+    .quick-replies { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; flex-shrink: 0; }
+    .quick-btn { padding: 6px 14px; border: 1.5px solid var(--accent); background: var(--accent-light); color: var(--accent); border-radius: 99px; font-size: 13px; cursor: pointer; transition: all 0.15s; font-family: inherit; }
+    .quick-btn:hover { background: var(--accent); color: #fff; }
+
+    .input-area { background: var(--surface); border-top: 1px solid var(--border); padding: 12px 16px; display: flex; gap: 10px; align-items: flex-end; flex-shrink: 0; }
+    .input-wrap { flex: 1; }
+    textarea { width: 100%; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 14px; font-family: inherit; resize: none; outline: none; min-height: 44px; max-height: 140px; line-height: 1.5; transition: border-color 0.15s; }
+    textarea:focus { border-color: var(--accent); }
+    textarea::placeholder { color: #9ca3af; }
+    .send-btn { width: 44px; height: 44px; background: var(--accent); border: none; border-radius: 10px; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; transition: background 0.15s; flex-shrink: 0; }
+    .send-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .send-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+    .restart-btn { padding: 6px 12px; background: none; border: 1.5px solid var(--border); border-radius: 8px; font-size: 13px; color: var(--text-muted); cursor: pointer; font-family: inherit; white-space: nowrap; transition: all 0.15s; flex-shrink: 0; }
+    .restart-btn:hover { border-color: #ef4444; color: #ef4444; }
+
+    .brd-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+    .brd-panel { background: var(--surface); border-radius: 16px; width: 100%; max-width: 800px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.2); }
+    .brd-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+    .brd-header h2 { flex: 1; font-size: 16px; }
+    .brd-action-btn { padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); transition: all 0.15s; }
+    .brd-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .brd-action-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .brd-action-btn.primary:hover { background: var(--accent-hover); }
+    .brd-close { width: 32px; height: 32px; border: none; background: none; cursor: pointer; font-size: 20px; color: var(--text-muted); border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+    .brd-close:hover { background: var(--bg); }
+    .brd-body { flex: 1; overflow-y: auto; padding: 24px; font-size: 14px; line-height: 1.7; }
+    .brd-body h1 { font-size: 20px; margin-bottom: 16px; }
+    .brd-body h2 { font-size: 16px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+    .brd-body h3 { font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+    .brd-body p { margin-bottom: 8px; } .brd-body ul, .brd-body ol { padding-left: 20px; margin-bottom: 10px; }
+    .brd-body li { margin-bottom: 4px; }
+    .brd-body table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 13px; }
+    .brd-body th, .brd-body td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+    .brd-body th { background: var(--bg); font-weight: 600; }
+    .brd-body code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+
+    .copy-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; padding: 8px 18px; border-radius: 99px; font-size: 13px; z-index: 200; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+    .copy-toast.show { opacity: 1; }
+
+    .chat-area::-webkit-scrollbar, .brd-body::-webkit-scrollbar { width: 5px; }
+    .chat-area::-webkit-scrollbar-track, .brd-body::-webkit-scrollbar-track { background: transparent; }
+    .chat-area::-webkit-scrollbar-thumb, .brd-body::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo">📋</div>
+  <div class="header-info">
+    <div class="header-title">BRD Bot</div>
+    <div class="header-sub" id="headerSub">Готов к работе</div>
+  </div>
+  <span class="demo-badge">DEMO</span>
+  <button class="restart-btn" onclick="restartDialog()">↺ Начать заново</button>
+</div>
+
+<div class="progress-wrap">
+  <div class="progress-labels">
+    <span id="progressLabel">Ожидание...</span>
+    <span id="progressCount">0 / 7 блоков</span>
+  </div>
+  <div class="progress-bar-outer"><div class="progress-bar-inner" id="progressBar"></div></div>
+  <div class="progress-blocks" id="progressBlocks">
+    <span class="block-chip" data-i="1">Суть фичи</span>
+    <span class="block-chip" data-i="2">Пользователи</span>
+    <span class="block-chip" data-i="3">Сценарии</span>
+    <span class="block-chip" data-i="4">Данные</span>
+    <span class="block-chip" data-i="5">Интеграции</span>
+    <span class="block-chip" data-i="6">НФТ</span>
+    <span class="block-chip" data-i="7">Критерии</span>
+  </div>
+</div>
+
+<div class="chat-area" id="chatArea"></div>
+<div class="quick-replies" id="quickReplies"></div>
+
+<div class="input-area">
+  <div class="input-wrap">
+    <textarea id="userInput" placeholder="Опишите вашу фичу или ответьте на вопрос бота..." rows="1"
+      onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+  </div>
+  <button class="send-btn" id="sendBtn" onclick="handleSend()" title="Отправить">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+  </button>
+</div>
+
+<div class="brd-overlay" id="brdOverlay" style="display:none">
+  <div class="brd-panel">
+    <div class="brd-header">
+      <h2>📄 BRD-документ готов</h2>
+      <button class="brd-action-btn" onclick="copyBrd()">📋 Копировать</button>
+      <button class="brd-action-btn primary" onclick="downloadBrd()">⬇ Скачать .md</button>
+      <button class="brd-close" onclick="closeBrd()">✕</button>
+    </div>
+    <div class="brd-body" id="brdBody"></div>
+  </div>
+</div>
+
+<div class="copy-toast" id="copyToast">Скопировано в буфер обмена ✓</div>
+
+<script>
+// ─────────────────────────────────────────────
+//  МОК-СЦЕНАРИЙ: фича «Быстрый перевод по номеру телефона»
+// ─────────────────────────────────────────────
+const MOCK_SCRIPT = [
+  {
+    trigger: '__INIT__',
+    p: 0, b: 'Вводный этап',
+    qr: [],
+    text: `Привет! Я BRD Bot 👋
+
+Я помогу тебе структурировать бизнес-требования и сформировать полноценный BRD-документ, готовый к передаче системному аналитику.
+
+Мы пройдём **7 блоков**: суть фичи, пользователи, сценарии, данные, интеграции, нефункциональные требования и критерии приёмки.
+
+Расскажи мне о фиче, которую хочешь описать — можно в свободной форме, как объяснил бы коллеге.`
+  },
+  {
+    trigger: 'keyword',
+    p: 1, b: 'Суть фичи',
+    qr: ['Снизить отток клиентов', 'Увеличить транзакционную активность', 'Выполнить требование регулятора'],
+    text: `Понял, это **быстрый перевод по номеру телефона** — удобно!
+
+**Блок 1: Суть фичи**
+
+Уточни два момента:
+1. Какую бизнес-проблему решает эта фича? Например, клиенты уходят к конкурентам или низкая транзакционная активность?
+2. Есть ли конкретная метрика успеха — например, рост числа P2P-переводов на X% за квартал?`
+  },
+  {
+    trigger: 'keyword',
+    p: 1, b: 'Суть фичи',
+    qr: ['Всё верно, продолжаем', 'Нужно уточнить'],
+    text: `Зафиксировал. **Резюме блока 1:**
+
+- **Цель:** увеличить транзакционную активность физлиц через удобный P2P-перевод
+- **Проблема:** клиенты предпочитают конкурентов из-за неудобного ввода реквизитов
+- **Метрика успеха:** +25% P2P-переводов за квартал после запуска
+- **Ценность для клиента:** перевод в 3 клика без знания реквизитов получателя
+
+Всё верно? Или нужно что-то уточнить?`
+  },
+  {
+    trigger: 'keyword',
+    p: 2, b: 'Пользователи',
+    qr: ['Физические лица', 'Юридические лица', 'Оба сегмента'],
+    text: `Отлично, переходим к **Блоку 2: Пользователи**.
+
+1. Кто отправитель перевода — только физлица или юрлица тоже?
+2. Есть ли ограничения по сегменту клиентов (например, только держатели дебетовых карт, или все клиенты банка)?`
+  },
+  {
+    trigger: 'keyword',
+    p: 2, b: 'Пользователи',
+    qr: ['Всё верно, продолжаем', 'Нужно уточнить'],
+    text: `**Резюме блока 2:**
+
+- **Отправитель:** физические лица — клиенты банка с дебетовой или кредитной картой
+- **Получатель:** любой человек с банковской картой в РФ (включая другие банки)
+- **Идентификация получателя:** по номеру телефона через СБП
+- **Количество потенциальных пользователей:** ~2,4 млн активных клиентов
+- **Права доступа:** стандартная авторизация через PIN / биометрию
+
+Всё верно?`
+  },
+  {
+    trigger: 'keyword',
+    p: 3, b: 'Сценарии',
+    qr: ['Описать подробнее', 'Перейти к следующему блоку'],
+    text: `**Блок 3: Сценарии использования**
+
+1. Опиши основной happy path: клиент открыл приложение — что происходит дальше шаг за шагом?
+2. Что должно происходить, если получатель не найден в СБП или у него несколько банков?`
+  },
+  {
+    trigger: 'keyword',
+    p: 3, b: 'Сценарии',
+    qr: ['Всё верно, продолжаем', 'Нужно уточнить'],
+    text: `**Резюме блока 3:**
+
+**Happy path:**
+1. Клиент нажимает «Перевод» → выбирает «По номеру телефона»
+2. Вводит номер или выбирает из контактов
+3. Система показывает имя получателя и его банки (если несколько)
+4. Клиент вводит сумму → подтверждает PIN/биометрией
+5. Перевод выполнен, push-уведомление обеим сторонам
+
+**Альтернативные сценарии:**
+- Получатель не подключён к СБП → показываем сообщение, предлагаем перевод по номеру карты
+- Несколько банков у получателя → клиент выбирает банк вручную
+- Превышен дневной лимит → сообщение с текущим остатком лимита
+
+**⚠️ Уточнить:** обработка ошибки при недоступности СБП (таймаут)
+
+Всё верно?`
+  },
+  {
+    trigger: 'keyword',
+    p: 4, b: 'Данные',
+    qr: ['Стандартные форматы', 'Есть особые требования'],
+    text: `**Блок 4: Данные**
+
+1. Какие данные нужно хранить по каждой транзакции (для истории, аналитики, отчётности)?
+2. Есть ли ограничения на суммы — минимальная, максимальная на одну транзакцию и суточный лимит?`
+  },
+  {
+    trigger: 'keyword',
+    p: 4, b: 'Данные',
+    qr: ['Всё верно, продолжаем', 'Нужно уточнить'],
+    text: `**Резюме блока 4:**
+
+**Входные данные:** номер телефона получателя, сумма (RUB), комментарий (опционально)
+
+**Выходные данные:** статус транзакции, ID операции, timestamp, комиссия (0 руб. в рамках СБП)
+
+**Хранение:** ID транзакции, сумма, дата/время, статус, маскированный номер получателя, банк получателя — 5 лет согласно 115-ФЗ
+
+**Лимиты:**
+- Минимум: 1 руб.
+- Максимум за операцию: 100 000 руб. (СБП-лимит)
+- Суточный лимит: 200 000 руб.
+
+**Валидация:** формат номера телефона РФ (+7XXXXXXXXXX)
+
+Всё верно?`
+  },
+  {
+    trigger: 'keyword',
+    p: 5, b: 'Интеграции',
+    qr: ['Только СБП', 'СБП + другие системы', 'Пока не знаю'],
+    text: `**Блок 5: Интеграции**
+
+1. Помимо СБП, какие внутренние системы банка затрагивает эта фича (АБС, процессинг, антифрод)?
+2. Нужна ли интеграция с системой лояльности или кэшбэка при переводах?`
+  },
+  {
+    trigger: 'keyword',
+    p: 5, b: 'Интеграции',
+    qr: ['Всё верно, продолжаем', 'Нужно уточнить'],
+    text: `**Резюме блока 5:**
+
+| Система | Тип интеграции | Новая / Существующая |
+|---------|---------------|---------------------|
+| СБП (Банк России) | REST API | Существующая, расширение |
+| АБС (основная банковская система) | Внутренний API | Существующая |
+| Антифрод-система | Синхронный вызов | Существующая |
+| Push-уведомления | Внутренний сервис | Существующая |
+| Система лояльности | — | Не требуется в v1 |
+
+**⚠️ Уточнить:** схема отката транзакции при ошибке на стороне АБС после успешного ответа СБП
+
+Всё верно?`
+  },
+  {
+    trigger: 'keyword',
+    p: 6, b: 'НФТ',
+    qr: ['До 1 000 TPS', '1 000–5 000 TPS', 'Более 5 000 TPS', 'Не знаю'],
+    text: `**Блок 6: Нефункциональные требования**
+
+1. Какова ожидаемая пиковая нагрузка? Сколько переводов в секунду в часы пик (например, пятница вечер)?
+2. Какой SLA по доступности сервиса и максимально допустимое время ответа?`
+  },
+  {
+    trigger: 'keyword',
+    p: 6, b: 'НФТ',
+    qr: ['Всё верно, продолжаем', 'Нужно уточнить'],
+    text: `**Резюме блока 6:**
+
+| Параметр | Требование |
+|----------|-----------|
+| Доступность | 99,9% (допустимый даунтайм ~8,7 часов/год) |
+| Время отклика (p95) | ≤ 3 секунды включая ответ СБП |
+| Пиковая нагрузка | 500 TPS |
+| Безопасность | Подтверждение каждой транзакции PIN или биометрией |
+| Хранение данных | Только на серверах в РФ (152-ФЗ, 161-ФЗ) |
+| Мониторинг | Алерт при деградации > 5% ошибок за 1 минуту |
+
+Всё верно?`
+  },
+  {
+    trigger: 'keyword',
+    p: 7, b: 'Критерии приёмки',
+    qr: ['Описать критерии', 'Пропустить, уточним позже'],
+    text: `**Блок 7: Критерии приёмки (DoD)**
+
+Последний блок!
+
+1. Перечисли 3–5 ключевых условий, при которых фича считается готовой к релизу (что проверяет QA и PM на приёмке)?
+2. Есть ли обязательные негативные сценарии для тестирования (например, недостаточно средств, неверный PIN)?`
+  },
+  {
+    trigger: 'keyword',
+    p: 7, b: 'Критерии приёмки',
+    qr: ['Сгенерировать BRD-документ', 'Нужно уточнить'],
+    text: `**Резюме блока 7:**
+
+**Позитивные сценарии (DoD):**
+- ✅ Перевод по номеру телефона выполняется за ≤ 3 секунды
+- ✅ Получатель с несколькими банками видит список для выбора
+- ✅ История перевода отображается в ленте транзакций сразу после исполнения
+- ✅ Push-уведомление приходит обеим сторонам в течение 30 секунд
+
+**Негативные сценарии:**
+- ✅ При недостатке средств показывается точная сумма дефицита
+- ✅ При 3 неверных PIN подряд — блокировка операции и уведомление
+- ✅ При недоступности СБП > 10 сек — понятное сообщение об ошибке без технических деталей
+
+Все 7 блоков пройдены! 🎉 Готов сформировать BRD-документ с оценкой трудозатрат и рекомендациями по упрощению.`
+  },
+  {
+    trigger: '__BRD__',
+    p: 8, b: 'Готово',
+    qr: [],
+    done: true,
+    text: `Документ сформирован! Открываю BRD... 📄`
+  }
+];
+
+const MOCK_BRD = `# BRD: Быстрый перевод по номеру телефона (СБП P2P)
+
+**Версия:** 1.0
+**Дата:** 11.06.2026
+**PM:** Saule
+**Статус:** Готов к передаче аналитику
+
+---
+
+## 1. Цель и контекст
+
+**Проблема:** Клиенты банка выбирают конкурентов для P2P-переводов из-за неудобного ввода реквизитов (номер карты, расчётный счёт). Это снижает транзакционную активность и лояльность.
+
+**Решение:** Добавить в мобильное приложение возможность мгновенного перевода денег по номеру телефона через инфраструктуру СБП.
+
+**Метрика успеха:** Рост числа P2P-переводов на 25% за первый квартал после запуска.
+
+**Ценность для клиента:** Перевод знакомому в 3 клика без необходимости знать реквизиты.
+
+---
+
+## 2. Пользователи и роли
+
+| Роль | Описание | Кол-во |
+|------|----------|--------|
+| Отправитель | Физлицо — клиент банка с дебетовой или кредитной картой | ~2,4 млн |
+| Получатель | Любое физлицо с банковской картой в РФ (любой банк СБП) | Внешние |
+
+**Идентификация получателя:** по номеру телефона через реестр СБП.
+**Авторизация отправителя:** стандартная — PIN-код или биометрия.
+
+---
+
+## 3. Пользовательские сценарии
+
+### 3.1 Happy path
+1. Клиент открывает раздел «Переводы» → выбирает «По номеру телефона»
+2. Вводит номер вручную или выбирает из списка контактов телефона
+3. Система запрашивает СБП и отображает имя получателя
+4. Если у получателя несколько банков — клиент выбирает банк из списка
+5. Клиент вводит сумму и необязательный комментарий
+6. Подтверждает транзакцию PIN-кодом или биометрией
+7. Отображается экран успеха; операция появляется в истории; push приходит обеим сторонам
+
+### 3.2 Альтернативные сценарии
+- **Получатель не в СБП:** показывается сообщение, предлагается перевод по номеру карты
+- **Несколько банков у получателя:** клиент выбирает банк вручную
+- **Превышен лимит:** сообщение с текущим остатком суточного лимита
+- **Недостаток средств:** отображается точная сумма дефицита
+- **3 неверных PIN:** блокировка операции + уведомление клиенту
+
+### 3.3 Граничные случаи
+- Сумма: минимум 1 руб., максимум 100 000 руб. за операцию, 200 000 руб./сутки
+- ⚠️ **Уточнить:** поведение при таймауте СБП > 10 сек (показать ошибку или перевести в статус «В обработке»?)
+
+---
+
+## 4. Входные и выходные данные
+
+### Входные данные
+| Поле | Тип | Обязательность | Валидация |
+|------|-----|---------------|-----------|
+| Номер телефона получателя | String | Обязательно | Формат +7XXXXXXXXXX (РФ) |
+| Сумма | Decimal | Обязательно | 1–100 000 руб. |
+| Комментарий | String | Опционально | Макс. 140 символов |
+
+### Выходные данные
+| Поле | Описание |
+|------|----------|
+| ID транзакции | Уникальный идентификатор операции |
+| Статус | SUCCESS / FAILED / PENDING |
+| Timestamp | Дата и время исполнения (UTC+5) |
+| Комиссия | 0 руб. (в рамках лимитов СБП) |
+
+### Хранение данных
+Срок хранения — 5 лет согласно 115-ФЗ. Хранятся: ID транзакции, сумма, дата/время, статус, маскированный номер получателя (+7XXX***XXXX), банк получателя.
+
+---
+
+## 5. Интеграции и зависимости
+
+| Система | Тип интеграции | Статус |
+|---------|---------------|--------|
+| СБП (Банк России) | REST API — запрос реестра получателей и инициация перевода | Существующая, требует расширения |
+| АБС (основная банковская система) | Внутренний API — списание средств, запись в историю | Существующая |
+| Антифрод-система | Синхронный вызов до подтверждения операции | Существующая |
+| Сервис push-уведомлений | Внутренний API — уведомление обеих сторон | Существующая |
+
+**⚠️ Уточнить:** схема отката транзакции при ошибке на стороне АБС после успешного ответа СБП (сценарий split-brain).
+
+---
+
+## 6. Нефункциональные требования
+
+| Параметр | Требование |
+|----------|-----------|
+| Доступность | 99,9% (допустимый даунтайм ≤ 8,7 ч/год) |
+| Время отклика | ≤ 3 секунды (p95), включая round-trip к СБП |
+| Пиковая нагрузка | 500 TPS |
+| Безопасность | Подтверждение каждой транзакции PIN или биометрией; шифрование TLS 1.2+ |
+| Локализация данных | Серверы только в РФ (152-ФЗ, 161-ФЗ) |
+| Мониторинг | Алерт при error rate > 5% за скользящую минуту |
+
+---
+
+## 7. Критерии приёмки (DoD)
+
+### Позитивные сценарии
+- [ ] Перевод по номеру телефона исполняется за ≤ 3 секунды в 95% случаев
+- [ ] При нескольких банках у получателя отображается корректный список для выбора
+- [ ] Транзакция отображается в истории немедленно после успешного статуса
+- [ ] Push-уведомление доставляется обеим сторонам в течение 30 секунд
+
+### Негативные сценарии
+- [ ] При недостатке средств отображается сумма дефицита (не технический код ошибки)
+- [ ] После 3 неверных PIN операция блокируется и клиент получает уведомление
+- [ ] При недоступности СБП > 10 сек показывается понятное сообщение без технических деталей
+
+---
+
+## 8. Оценка трудозатрат и состав команды
+
+### Декомпозиция по ролям
+
+| Роль | Задачи | Оценка (чел.-дней) |
+|------|--------|-------------------|
+| Backend-разработчик | Интеграция с СБП API, бизнес-логика перевода, обработка лимитов, откат транзакций | 10–14 |
+| Frontend / Mobile | UI экранов перевода (ввод, выбор банка, подтверждение, успех/ошибка), история | 6–9 |
+| QA-инженер | Тест-кейсы, регрессия, нагрузочное тестирование, проверка лимитов | 5–7 |
+| DevOps | Настройка мониторинга, алертов, инфраструктура для СБП-коннектора | 2–3 |
+| Системный аналитик | Детализация ТЗ на основе этого BRD, согласование с СБП | 3–4 |
+| **Итого** | | **26–37 чел.-дней** |
+
+### Сроки при разных командах
+
+| Состав | Срок |
+|--------|------|
+| 1 Backend + 1 Frontend + 1 QA | 5–7 недель |
+| 2 Backend + 1 Frontend + 1 QA | 4–5 недель |
+| Полная команда (5 чел.) | 3–4 недели |
+
+### Уровень неопределённости: **Средний**
+Основная неопределённость — в сценарии split-brain (ошибка АБС после успеха СБП) и поведении при таймауте СБП. Эти вопросы необходимо закрыть до начала разработки.
+
+---
+
+## 9. Рекомендации по упрощению
+
+**Рекомендация 1 — Убрать выбор банка из v1**
+Если у получателя несколько банков, автоматически выбирать приоритетный банк (тот, что указан как основной в профиле СБП). Выбор банка пользователем — в v2. *Экономия: ~2–3 чел.-дня Frontend.*
+
+**Рекомендация 2 — Отложить интеграцию с контактами телефона**
+Поиск по книге контактов требует обработки разрешений iOS/Android и edge cases. В v1 — только ручной ввод номера. *Экономия: ~3–4 чел.-дня Mobile + QA.*
+
+**Рекомендация 3 — Упростить аналитику транзакций**
+В v1 хранить минимальный набор полей для истории (ID, сумма, статус, получатель). Расширенную аналитику и категоризацию добавить в v2 после сбора реального usage. *Экономия: ~1–2 чел.-дня Backend.*
+
+**Рекомендация 4 — Использовать готовый SDK СБП**
+Банк России предоставляет официальный SDK для участников СБП. Использование SDK вместо ручной реализации снижает риски несовместимости и ускоряет интеграцию.
+
+---
+
+## 10. Открытые вопросы для системного аналитика
+
+| # | Вопрос | Приоритет |
+|---|--------|-----------|
+| 1 | Какое поведение при таймауте СБП > 10 сек: показать ошибку или перевести в статус «В обработке» с последующей проверкой? | 🔴 Высокий |
+| 2 | Какова схема отката транзакции при ошибке АБС после успешного ответа СБП (split-brain)? Требует решения архитектора | 🔴 Высокий |
+| 3 | Нужно ли логировать номер телефона получателя в полном виде или только в маскированном (для поддержки)? | 🟡 Средний |
+| 4 | Применяется ли кэшбэк или программа лояльности к P2P-переводам? (Сейчас вынесено за скоуп) | 🟡 Средний |
+`;
+
+// ─────────────────────────────────────────────
+//  Движок мок-диалога
+// ─────────────────────────────────────────────
+let stepIndex = 0;
+let busy = false;
+let brdMarkdown = '';
+
+// Маппинг шагов сценария
+const STEPS = [
+  { idx: 0 },  // init
+  { idx: 1 },  // block 1 questions
+  { idx: 2 },  // block 1 summary
+  { idx: 3 },  // block 2 questions
+  { idx: 4 },  // block 2 summary
+  { idx: 5 },  // block 3 questions
+  { idx: 6 },  // block 3 summary
+  { idx: 7 },  // block 4 questions
+  { idx: 8 },  // block 4 summary
+  { idx: 9 },  // block 5 questions
+  { idx: 10 }, // block 5 summary
+  { idx: 11 }, // block 6 questions
+  { idx: 12 }, // block 6 summary
+  { idx: 13 }, // block 7 questions
+  { idx: 14 }, // block 7 summary
+  { idx: 15 }, // brd generated
+];
+
+function getStep(si) { return MOCK_SCRIPT[STEPS[si]?.idx] || MOCK_SCRIPT[MOCK_SCRIPT.length - 1]; }
+
+function updateProgress(step) {
+  const p = step.p || 0;
+  const pct = p === 0 ? 0 : p >= 8 ? 100 : Math.round((p / 7) * 100);
+  document.getElementById('progressBar').style.width = pct + '%';
+  if (p === 0) {
+    document.getElementById('progressLabel').textContent = 'Вводный этап';
+    document.getElementById('progressCount').textContent = 'Блоков: 0 / 7';
+  } else if (p <= 7) {
+    document.getElementById('progressLabel').textContent = `Блок ${p}: ${step.b}`;
+    document.getElementById('progressCount').textContent = `Пройдено: ${p - 1} / 7`;
+  } else {
+    document.getElementById('progressLabel').textContent = '✅ Все блоки пройдены';
+    document.getElementById('progressCount').textContent = 'BRD готов';
+  }
+  document.getElementById('headerSub').textContent =
+    p === 0 ? 'Описание фичи' : p <= 7 ? `Блок ${p} из 7 — ${step.b}` : 'Документ сформирован';
+  document.querySelectorAll('.block-chip').forEach(chip => {
+    const i = parseInt(chip.dataset.i);
+    chip.classList.remove('active', 'done');
+    if (i < p) chip.classList.add('done');
+    else if (i === p) chip.classList.add('active');
+  });
+}
+
+function showBotMessage(step) {
+  addBotMessage(step.text);
+  updateProgress(step);
+  if (step.qr?.length) showQuickReplies(step.qr);
+  else clearQuickReplies();
+  if (step.done) {
+    brdMarkdown = MOCK_BRD;
+    setTimeout(() => openBrd(), 700);
+  }
+}
+
+async function advanceBot() {
+  if (stepIndex >= STEPS.length) return;
+  busy = true;
+  setSending(true);
+  clearQuickReplies();
+  const typingId = showTyping();
+  const delay = 700 + Math.random() * 600;
+  await sleep(delay);
+  removeTyping(typingId);
+  const step = getStep(stepIndex);
+  showBotMessage(step);
+  stepIndex++;
+  busy = false;
+  setSending(false);
+}
+
+function handleSend() {
+  const text = document.getElementById('userInput').value.trim();
+  if (!text || busy) return;
+  document.getElementById('userInput').value = '';
+  autoResize(document.getElementById('userInput'));
+  clearQuickReplies();
+  addUserMessage(text);
+  advanceBot();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+}
+
+function sendQuickReply(text) {
+  if (busy) return;
+  clearQuickReplies();
+  addUserMessage(text);
+  advanceBot();
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 140) + 'px';
+}
+
+function setSending(val) {
+  document.getElementById('sendBtn').disabled = val;
+  document.getElementById('userInput').disabled = val;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ─── DOM helpers ───
+function addBotMessage(text) {
+  const chat = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `<div class="msg-avatar">🤖</div><div class="msg-bubble">${marked.parse(text)}</div>`;
+  chat.appendChild(div);
+  scrollToBottom();
+}
+
+function addUserMessage(text) {
+  const chat = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="msg-avatar">👤</div><div class="msg-bubble">${escapeHtml(text).replace(/\n/g,'<br>')}</div>`;
+  chat.appendChild(div);
+  scrollToBottom();
+}
+
+function showTyping() {
+  const chat = document.getElementById('chatArea');
+  const id = 'typing-' + Date.now();
+  const div = document.createElement('div');
+  div.className = 'msg bot'; div.id = id;
+  div.innerHTML = `<div class="msg-avatar">🤖</div><div class="typing"><span></span><span></span><span></span></div>`;
+  chat.appendChild(div);
+  scrollToBottom();
+  return id;
+}
+
+function removeTyping(id) { const el = document.getElementById(id); if (el) el.remove(); }
+
+function showQuickReplies(options) {
+  const c = document.getElementById('quickReplies');
+  c.innerHTML = '';
+  options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'quick-btn'; btn.textContent = opt;
+    btn.onclick = () => sendQuickReply(opt);
+    c.appendChild(btn);
+  });
+}
+
+function clearQuickReplies() { document.getElementById('quickReplies').innerHTML = ''; }
+function scrollToBottom() { const c = document.getElementById('chatArea'); requestAnimationFrame(() => c.scrollTop = c.scrollHeight); }
+function escapeHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// ─── BRD Panel ───
+function openBrd() {
+  document.getElementById('brdBody').innerHTML = marked.parse(brdMarkdown);
+  document.getElementById('brdOverlay').style.display = 'flex';
+}
+function closeBrd() { document.getElementById('brdOverlay').style.display = 'none'; }
+function copyBrd() {
+  navigator.clipboard.writeText(brdMarkdown).then(() => {
+    const t = document.getElementById('copyToast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2200);
+  });
+}
+function downloadBrd() {
+  const blob = new Blob([brdMarkdown], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'BRD_Перевод_по_номеру_телефона.md';
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+function restartDialog() {
+  if (!confirm('Сбросить диалог и начать заново?')) return;
+  stepIndex = 0; brdMarkdown = '';
+  document.getElementById('chatArea').innerHTML = '';
+  clearQuickReplies();
+  document.getElementById('progressBar').style.width = '0%';
+  document.getElementById('progressLabel').textContent = 'Ожидание...';
+  document.getElementById('progressCount').textContent = '0 / 7 блоков';
+  document.getElementById('headerSub').textContent = 'Готов к работе';
+  document.querySelectorAll('.block-chip').forEach(c => c.classList.remove('active','done'));
+  closeBrd();
+  init();
+}
+
+document.getElementById('brdOverlay').addEventListener('click', function(e) { if (e.target === this) closeBrd(); });
+
+async function init() {
+  await sleep(400);
+  showBotMessage(getStep(stepIndex));
+  stepIndex++;
+}
+
+init();
+</script>
+</body>
+</html>
